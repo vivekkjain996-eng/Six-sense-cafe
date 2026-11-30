@@ -110,7 +110,10 @@ model TableSession {
   paymentMethod String?
   subtotal      Float         @default(0)
   tax           Float         @default(0)
+  // A bill carries at most one kind of discount: a percent off, or a flat
+  // rupee amount off. Applying one resets the other to 0 (see lib/discount.ts).
   discountPercent Float       @default(0)
+  discountFlat    Float       @default(0)
   grandTotal    Float         @default(0)
   openedAt      DateTime      @default(now())
   closedAt      DateTime?

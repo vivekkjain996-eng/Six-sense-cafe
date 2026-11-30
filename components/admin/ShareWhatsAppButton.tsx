@@ -13,7 +13,7 @@ export default function ShareWhatsAppButton({
   tableNumber,
   items,
   subtotal,
-  discountPercent,
+  discountLabel,
   discountAmount,
   grandTotal,
 }: {
@@ -21,7 +21,7 @@ export default function ShareWhatsAppButton({
   tableNumber: number;
   items: BillItem[];
   subtotal: number;
-  discountPercent: number;
+  discountLabel: string | null;
   discountAmount: number;
   grandTotal: number;
 }) {
@@ -36,8 +36,8 @@ export default function ShareWhatsAppButton({
       "",
       `Subtotal: ₹${subtotal.toFixed(2)}`,
     ];
-    if (discountPercent > 0) {
-      lines.push(`Discount (${discountPercent}%): -₹${discountAmount.toFixed(2)}`);
+    if (discountLabel) {
+      lines.push(`${discountLabel}: -₹${discountAmount.toFixed(2)}`);
     }
     lines.push(`*Grand Total: ₹${grandTotal.toFixed(2)}*`, "", "Thank you for visiting! 🙏");
     return lines.join("\n");

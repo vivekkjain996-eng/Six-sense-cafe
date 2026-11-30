@@ -4,9 +4,12 @@ import { getAdminSession } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { recalculateSessionTotal } from "@/lib/billing";
 
-const bodySchema = z.object({
-  discountPercent: z.number().min(0).max(100),
-});
+// Send exactly one of these. Either one replaces any existing discount, and
+// sending 0 removes the discount.
+const bodySchema = z.union([
+  z.object({ discountPercent: z.number().min(0).max(100) }).strict(),
+  z.object({ discountFlat: z.number().min(0) }).strict(),
+]);
 
 export async function PATCH(req: NextRequest, { params }: { params: Promise<{ sessionId: string }> }) {
   const adminSession = await getAdminSession();
@@ -22,7 +25,10 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ se
   const body = await req.json().catch(() => null);
   const parsed = bodySchema.safeParse(body);
   if (!parsed.success) {
-    return NextResponse.json({ error: "Enter a discount percent between 0 and 100" }, { status: 400 });
+    return NextResponse.json(
+      { error: "Enter a discount between 0 and 100%, or a rupee amount of 0 or more" },
+      { status: 400 },
+    );
   }
 
   const session = await db.tableSession.findUnique({
@@ -38,10 +44,19 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ se
     return NextResponse.json({ error: "This bill is already closed" }, { status: 400 });
   }
 
-  await db.tableSession.update({
-    where: { id: sessionId },
-    data: { discountPercent: parsed.data.discountPercent },
-  });
+  const data =
+    "discountFlat" in parsed.data
+      ? { discountFlat: parsed.data.discountFlat, discountPercent: 0 }
+      : { discountPercent: parsed.data.discountPercent, discountFlat: 0 };
+
+  if (data.discountFlat > session.subtotal) {
+    return NextResponse.json(
+      { error: `Discount can't be more than the bill subtotal (₹${session.subtotal.toFixed(2)})` },
+      { status: 400 },
+    );
+  }
+
+  await db.tableSession.update({ where: { id: sessionId }, data });
   await recalculateSessionTotal(sessionId);
 
   return NextResponse.json({ ok: true });

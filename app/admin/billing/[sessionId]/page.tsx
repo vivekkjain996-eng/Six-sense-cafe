@@ -7,6 +7,7 @@ import CloseBillButton from "@/components/admin/CloseBillButton";
 import DiscountForm from "@/components/admin/DiscountForm";
 import ShareWhatsAppButton from "@/components/admin/ShareWhatsAppButton";
 import { formatISTDateTime, formatISTTime } from "@/lib/time";
+import { getDiscount } from "@/lib/discount";
 
 const STATUS_LABEL: Record<string, string> = {
   PENDING: "Order received",
@@ -48,7 +49,7 @@ export default async function BillPage({
 
   const activeOrders = session.orders.filter((o) => o.status !== "CANCELLED");
   const allItems = activeOrders.flatMap((o) => o.items);
-  const discountAmount = session.subtotal * (session.discountPercent / 100);
+  const discount = getDiscount(session);
 
   return (
     <main className="mx-auto min-h-screen max-w-xl p-6">
@@ -73,8 +74,8 @@ export default async function BillPage({
               lineTotal: item.lineTotal,
             }))}
             subtotal={session.subtotal}
-            discountPercent={session.discountPercent}
-            discountAmount={discountAmount}
+            discountLabel={discount.label}
+            discountAmount={discount.amount}
             grandTotal={session.grandTotal}
           />
           <a
@@ -132,10 +133,10 @@ export default async function BillPage({
             <span>Tax</span>
             <span>₹{session.tax.toFixed(2)}</span>
           </div>
-          {session.discountPercent > 0 && (
+          {discount.label && (
             <div className="flex justify-between text-sm text-green-700">
-              <span>Discount ({session.discountPercent}%)</span>
-              <span>-₹{discountAmount.toFixed(2)}</span>
+              <span>{discount.label}</span>
+              <span>-₹{discount.amount.toFixed(2)}</span>
             </div>
           )}
           <div className="flex justify-between text-lg font-bold text-slate-900">
@@ -154,7 +155,12 @@ export default async function BillPage({
 
         {session.status === "OPEN" && (
           <div className="mt-4 space-y-4">
-            <DiscountForm sessionId={session.id} currentDiscountPercent={session.discountPercent} />
+            <DiscountForm
+              sessionId={session.id}
+              currentDiscountPercent={session.discountPercent}
+              currentDiscountFlat={session.discountFlat}
+              currentDiscountShort={discount.short}
+            />
             <CloseBillButton sessionId={session.id} />
           </div>
         )}

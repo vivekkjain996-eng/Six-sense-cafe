@@ -20,7 +20,7 @@ export async function generateBillPdf({
   openedAtLabel,
   items,
   subtotal,
-  discountPercent,
+  discountLabel,
   discountAmount,
   grandTotal,
   paymentStatus,
@@ -30,7 +30,8 @@ export async function generateBillPdf({
   openedAtLabel: string;
   items: BillItem[];
   subtotal: number;
-  discountPercent: number;
+  /** e.g. "Discount (10%)" or "Discount (₹100)"; null when no discount. */
+  discountLabel: string | null;
   discountAmount: number;
   grandTotal: number;
   paymentStatus: string;
@@ -43,7 +44,7 @@ export async function generateBillPdf({
   const margin = 24;
   const lineHeight = 18;
   const rowCount = Math.max(items.length, 1);
-  const discountRow = discountPercent > 0 ? 1 : 0;
+  const discountRow = discountLabel ? 1 : 0;
   const height = 150 + rowCount * lineHeight + (3 + discountRow) * lineHeight + 90;
 
   const page = pdfDoc.addPage([width, height]);
@@ -92,8 +93,9 @@ export async function generateBillPdf({
   divider();
 
   row("Subtotal", money(subtotal));
-  if (discountPercent > 0) {
-    row(`Discount (${discountPercent}%)`, `-${money(discountAmount)}`, false, rgb(0, 0.5, 0));
+  if (discountLabel) {
+    // Standard fonts can't draw "₹", so swap it for "Rs. " (as money() does).
+    row(discountLabel.replace("₹", "Rs. "), `-${money(discountAmount)}`, false, rgb(0, 0.5, 0));
   }
   row("Grand Total", money(grandTotal), true);
 

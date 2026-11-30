@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { playBellChime, playBellStrike, playChangeChime } from "@/lib/bellSound";
+import { getDiscount } from "@/lib/discount";
 
 interface MenuItemView {
   id: string;
@@ -37,6 +38,7 @@ interface SessionSummary {
   id: string;
   subtotal: number;
   discountPercent: number;
+  discountFlat: number;
   grandTotal: number;
   orders: OrderView[];
   reorderNoticeAt: string | null;
@@ -270,7 +272,9 @@ export default function OrderingClient({
     await loadSummary();
   }
 
-  const discountAmount = summary ? summary.subtotal * (summary.discountPercent / 100) : 0;
+  const discount = summary
+    ? getDiscount(summary)
+    : { amount: 0, short: null, label: null };
   const showReorderNotice =
     summary?.reorderNoticeAt && summary.reorderNoticeAt !== dismissedNoticeAt;
 
@@ -315,9 +319,9 @@ export default function OrderingClient({
             </span>
             <span className="text-lg font-bold text-amber-400">₹{summary.grandTotal.toFixed(2)}</span>
           </div>
-          {summary.discountPercent > 0 && (
+          {discount.short && (
             <p className="mt-0.5 text-right text-xs font-medium text-green-400">
-              {summary.discountPercent}% discount applied — you saved ₹{discountAmount.toFixed(2)}
+              {discount.short} discount applied — you saved ₹{discount.amount.toFixed(2)}
             </p>
           )}
         </button>
@@ -369,10 +373,10 @@ export default function OrderingClient({
                 <span>Subtotal</span>
                 <span>₹{summary.subtotal.toFixed(2)}</span>
               </div>
-              {summary.discountPercent > 0 && (
+              {discount.label && (
                 <div className="flex justify-between text-sm text-green-700">
-                  <span>Discount ({summary.discountPercent}%)</span>
-                  <span>-₹{discountAmount.toFixed(2)}</span>
+                  <span>{discount.label}</span>
+                  <span>-₹{discount.amount.toFixed(2)}</span>
                 </div>
               )}
               <div className="flex justify-between border-t border-dashed border-stone-200 pt-2 text-base font-bold text-stone-900">

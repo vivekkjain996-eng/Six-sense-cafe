@@ -3,6 +3,7 @@ import { getAdminSession } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { generateBillPdf } from "@/lib/billPdf";
 import { formatISTDateTime } from "@/lib/time";
+import { getDiscount } from "@/lib/discount";
 
 export async function GET(_req: Request, { params }: { params: Promise<{ sessionId: string }> }) {
   const adminSession = await getAdminSession();
@@ -33,14 +34,16 @@ export async function GET(_req: Request, { params }: { params: Promise<{ session
     })),
   );
 
+  const discount = getDiscount(session);
+
   const pdfBytes = await generateBillPdf({
     restaurantName: session.table.restaurant.name,
     tableNumber: session.table.tableNumber,
     openedAtLabel: `Bill opened ${formatISTDateTime(session.openedAt)} IST`,
     items,
     subtotal: session.subtotal,
-    discountPercent: session.discountPercent,
-    discountAmount: session.subtotal * (session.discountPercent / 100),
+    discountLabel: discount.label,
+    discountAmount: discount.amount,
     grandTotal: session.grandTotal,
     paymentStatus: session.paymentStatus,
   });
