@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import type { LiveTable } from "@/lib/liveTables";
 import { formatISTTime } from "@/lib/time";
+import MoveTableControl from "@/components/shared/MoveTableControl";
 
 const POLL_INTERVAL_MS = 4000;
 
@@ -249,6 +250,16 @@ export default function WaiterAlertBoard({ initialTables }: { initialTables: Liv
                         </div>
                       );
                     })}
+                    {orders.length > 0 && (
+                      <div className="flex justify-end pt-1">
+                        <MoveTableControl
+                          sessionId={session.id}
+                          fromTable={table}
+                          tables={tables}
+                          onMoved={refreshTables}
+                        />
+                      </div>
+                    )}
                   </div>
                 ) : (
                   <p className="mt-3 text-sm text-gray-500">No active bill</p>

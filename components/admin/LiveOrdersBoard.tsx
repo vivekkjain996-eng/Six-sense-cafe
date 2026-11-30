@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import type { LiveTable } from "@/lib/liveTables";
 import { formatISTTime } from "@/lib/time";
+import MoveTableControl from "@/components/shared/MoveTableControl";
 
 const STATUS_LABEL: Record<string, string> = {
   PENDING: "Order received",
@@ -362,6 +363,17 @@ export default function LiveOrdersBoard({ initialTables }: { initialTables: Live
                         View / Print Bill
                       </Link>
                     </div>
+
+                    {allOrders.length > 0 && (
+                      <div className="mt-2 flex justify-end">
+                        <MoveTableControl
+                          sessionId={session.id}
+                          fromTable={table}
+                          tables={tables}
+                          onMoved={refreshTables}
+                        />
+                      </div>
+                    )}
                   </>
                 ) : (
                   <p className="mt-3 text-sm text-gray-500">No active bill</p>
