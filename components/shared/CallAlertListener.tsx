@@ -8,8 +8,7 @@ import {
   hasSoundAlertsEnabled,
   rememberSoundAlertsEnabled,
 } from "@/lib/soundAlertPreference";
-
-const POLL_INTERVAL_MS = 4000;
+import { refreshLiveTables, subscribeLiveTables } from "@/lib/liveTablesPoller";
 const REPEAT_BEEP_MS = 8000;
 
 // Owns the call-alert sound end-to-end (not just the Tables board), so it
@@ -77,11 +76,7 @@ export default function CallAlertListener() {
     };
   }, []);
 
-  async function poll() {
-    const res = await fetch("/api/admin/tables/live");
-    if (!res.ok) return;
-    const fresh: LiveTable[] = await res.json();
-
+  function handleTables(fresh: LiveTable[]) {
     const currentCallingIds = new Set(
       fresh.filter((t) => t.session?.waiterCallRequestedAt).map((t) => t.id),
     );
@@ -103,9 +98,10 @@ export default function CallAlertListener() {
 
   useEffect(() => {
     if (!soundEnabled) return;
-    poll();
-    const interval = setInterval(poll, POLL_INTERVAL_MS);
-    return () => clearInterval(interval);
+    // Shares one poll with the tables board instead of fetching separately.
+    const unsubscribe = subscribeLiveTables(handleTables);
+    refreshLiveTables();
+    return unsubscribe;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [soundEnabled]);
 

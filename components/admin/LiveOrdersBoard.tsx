@@ -5,6 +5,13 @@ import Link from "next/link";
 import type { LiveTable } from "@/lib/liveTables";
 import { formatISTTime } from "@/lib/time";
 import MoveTableControl from "@/components/shared/MoveTableControl";
+import {
+  refreshLiveTables,
+  subscribeLiveTables,
+  withCallCleared,
+  withOrderStatus,
+  withoutItem,
+} from "@/lib/liveTablesPoller";
 
 const STATUS_LABEL: Record<string, string> = {
   PENDING: "Order received",
@@ -15,8 +22,6 @@ const STATUS_LABEL: Record<string, string> = {
 };
 
 const ALL_STATUSES = ["PENDING", "PREPARING", "READY", "SERVED", "CANCELLED"];
-
-const POLL_INTERVAL_MS = 5000;
 
 function statusBadgeClass(status: string) {
   if (status === "PENDING") return "bg-amber-100 text-amber-700";
@@ -45,24 +50,14 @@ export default function LiveOrdersBoard({ initialTables }: { initialTables: Live
     setTables(initialTables);
   }, [initialTables]);
 
-  async function refreshTables() {
-    const res = await fetch("/api/admin/tables/live");
-    if (!res.ok) return;
-    setTables(await res.json());
-  }
+  const refreshTables = refreshLiveTables;
 
-  useEffect(() => {
-    let cancelled = false;
-    const interval = setInterval(() => {
-      if (!cancelled) refreshTables();
-    }, POLL_INTERVAL_MS);
-    return () => {
-      cancelled = true;
-      clearInterval(interval);
-    };
-  }, []);
+  useEffect(() => subscribeLiveTables(setTables), []);
 
   async function handleStatusChange(orderId: string, status: string) {
+    // Show the new status straight away; the refresh below corrects it if
+    // the server rejected the change.
+    setTables((prev) => withOrderStatus(prev, orderId, status));
     setSavingOrderId(orderId);
     const res = await fetch(`/api/admin/orders/${orderId}/status`, {
       method: "PATCH",
@@ -70,27 +65,25 @@ export default function LiveOrdersBoard({ initialTables }: { initialTables: Live
       body: JSON.stringify({ status }),
     });
     setSavingOrderId(null);
-    if (res.ok) {
-      await refreshTables();
-    }
+    // Refresh either way: cancelling an order changes the bill total, and a
+    // failed request needs the optimistic status reverted.
+    await refreshTables();
   }
 
   async function handleAcknowledgeWaiterCall(sessionId: string) {
-    const res = await fetch(`/api/admin/sessions/${sessionId}/waiter-call`, {
+    setTables((prev) => withCallCleared(prev, sessionId, "waiter"));
+    await fetch(`/api/admin/sessions/${sessionId}/waiter-call`, {
       method: "DELETE",
     });
-    if (res.ok) {
-      await refreshTables();
-    }
+    await refreshTables();
   }
 
   async function handleAcknowledgeChangeCall(sessionId: string) {
-    const res = await fetch(`/api/admin/sessions/${sessionId}/change-call`, {
+    setTables((prev) => withCallCleared(prev, sessionId, "change"));
+    await fetch(`/api/admin/sessions/${sessionId}/change-call`, {
       method: "DELETE",
     });
-    if (res.ok) {
-      await refreshTables();
-    }
+    await refreshTables();
   }
 
   async function handleDeleteItem(itemId: string, itemSummary: string) {
@@ -98,16 +91,15 @@ export default function LiveOrdersBoard({ initialTables }: { initialTables: Live
       return;
     }
     const reason = window.prompt("Optional reason to show the customer (leave blank to skip):") ?? undefined;
+    setTables((prev) => withoutItem(prev, itemId));
     setDeletingItemId(itemId);
-    const res = await fetch(`/api/admin/order-items/${itemId}`, {
+    await fetch(`/api/admin/order-items/${itemId}`, {
       method: "DELETE",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ reason: reason || undefined }),
     });
     setDeletingItemId(null);
-    if (res.ok) {
-      await refreshTables();
-    }
+    await refreshTables();
   }
 
   const pendingCount = tables.reduce(

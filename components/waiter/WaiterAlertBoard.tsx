@@ -4,8 +4,13 @@ import { useEffect, useState } from "react";
 import type { LiveTable } from "@/lib/liveTables";
 import { formatISTTime } from "@/lib/time";
 import MoveTableControl from "@/components/shared/MoveTableControl";
-
-const POLL_INTERVAL_MS = 4000;
+import {
+  refreshLiveTables,
+  subscribeLiveTables,
+  withCallCleared,
+  withOrderStatus,
+  withoutItem,
+} from "@/lib/liveTablesPoller";
 
 const STATUS_LABEL: Record<string, string> = {
   PENDING: "Order received",
@@ -31,53 +36,45 @@ export default function WaiterAlertBoard({ initialTables }: { initialTables: Liv
   const [savingOrderId, setSavingOrderId] = useState<string | null>(null);
   const [deletingItemId, setDeletingItemId] = useState<string | null>(null);
 
-  async function refreshTables() {
-    const res = await fetch("/api/admin/tables/live");
-    if (!res.ok) return;
-    setTables(await res.json());
-  }
+  const refreshTables = refreshLiveTables;
 
   useEffect(() => {
     setTables(initialTables);
   }, [initialTables]);
 
-  useEffect(() => {
-    const interval = setInterval(refreshTables, POLL_INTERVAL_MS);
-    return () => clearInterval(interval);
-  }, []);
+  // Shares one poll with the call-alert listener instead of fetching separately.
+  useEffect(() => subscribeLiveTables(setTables), []);
 
   const waiterCallTables = tables.filter((t) => t.session?.waiterCallRequestedAt);
   const changeCallTables = tables.filter((t) => t.session?.changeCallRequestedAt);
 
   async function handleStatusChange(orderId: string, status: string) {
+    // Show the new status straight away; the refresh corrects it if rejected.
+    setTables((prev) => withOrderStatus(prev, orderId, status));
     setSavingOrderId(orderId);
-    const res = await fetch(`/api/admin/orders/${orderId}/status`, {
+    await fetch(`/api/admin/orders/${orderId}/status`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ status }),
     });
     setSavingOrderId(null);
-    if (res.ok) {
-      await refreshTables();
-    }
+    await refreshTables();
   }
 
   async function handleAcknowledge(sessionId: string) {
+    setTables((prev) => withCallCleared(prev, sessionId, "waiter"));
     setAcknowledgingId(sessionId);
-    const res = await fetch(`/api/admin/sessions/${sessionId}/waiter-call`, { method: "DELETE" });
+    await fetch(`/api/admin/sessions/${sessionId}/waiter-call`, { method: "DELETE" });
     setAcknowledgingId(null);
-    if (res.ok) {
-      await refreshTables();
-    }
+    await refreshTables();
   }
 
   async function handleAcknowledgeChange(sessionId: string) {
+    setTables((prev) => withCallCleared(prev, sessionId, "change"));
     setAcknowledgingChangeId(sessionId);
-    const res = await fetch(`/api/admin/sessions/${sessionId}/change-call`, { method: "DELETE" });
+    await fetch(`/api/admin/sessions/${sessionId}/change-call`, { method: "DELETE" });
     setAcknowledgingChangeId(null);
-    if (res.ok) {
-      await refreshTables();
-    }
+    await refreshTables();
   }
 
   async function handleDeleteItem(itemId: string, itemSummary: string) {
@@ -85,16 +82,15 @@ export default function WaiterAlertBoard({ initialTables }: { initialTables: Liv
       return;
     }
     const reason = window.prompt("Optional reason to show the customer (leave blank to skip):") ?? undefined;
+    setTables((prev) => withoutItem(prev, itemId));
     setDeletingItemId(itemId);
-    const res = await fetch(`/api/admin/order-items/${itemId}`, {
+    await fetch(`/api/admin/order-items/${itemId}`, {
       method: "DELETE",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ reason: reason || undefined }),
     });
     setDeletingItemId(null);
-    if (res.ok) {
-      await refreshTables();
-    }
+    await refreshTables();
   }
 
   return (
